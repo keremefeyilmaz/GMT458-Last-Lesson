@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GMT458 - Select Your Hometown</title>
+<link rel="stylesheet" href="/leaflet/leaflet.css">
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #eaf1f5;
+  margin: 25px;
+  color: #173c50;
+}
+.container {
+  max-width: 1100px;
+  margin: auto;
+  background: white;
+  padding: 25px;
+  border-radius: 16px;
+}
+#map {
+  height: 480px;
+  border-radius: 12px;
+}
+button {
+  background: #176b87;
+  color: white;
+  border: none;
+  padding: 14px 25px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.5; }
+#message { font-weight: bold; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Select Your Hometown</h1>
+  <p>Click on the map to select your hometown.</p>
+  <div id="map"></div>
+  <p id="coordinates">No location selected.</p>
+  <button id="save" disabled>Save Hometown</button>
+  <p id="message" role="status"></p>
+  <hr>
+  <p>Kerem Efe Yilmaz | GMT458 Web GIS</p>
+</div>
+
+<script src="/leaflet/leaflet.js"></script>
+<script>
+let selected = null;
+let marker = null;
+
+const map = L.map('map').setView([39, 35], 6);
+const save = document.getElementById('save');
+const message = document.getElementById('message');
+
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap contributors',
+  maxZoom: 19
+}).addTo(map);
+
+function selectLocation(lat, lng) {
+  selected = {latitude: lat, longitude: lng};
+
+  if (marker) marker.setLatLng([lat, lng]);
+  else marker = L.marker([lat, lng]).addTo(map);
+
+  document.getElementById('coordinates').textContent =
+    'Latitude: ' + lat.toFixed(6) +
+    ' | Longitude: ' + lng.toFixed(6);
+
+  save.disabled = false;
+  message.textContent = '';
+}
+
+map.on('click', e => {
+  selectLocation(e.latlng.lat, e.latlng.lng);
+});
+
+save.onclick = async () => {
+  try {
+    const response = await fetch('/api/hometown', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(selected)
+    });
+
+    if (response.status === 401) {
+      location.href = '/';
+      return;
+    }
+
+    const data = await response.json();
+    message.textContent = data.message || data.error;
+    message.style.color = response.ok ? 'green' : 'red';
+  } catch {
+    message.textContent = 'Connection error';
+  }
+};
+
+async function loadHometown() {
+  try {
+    const response = await fetch('/api/hometown');
+
+    if (response.status === 401) {
+      location.href = '/';
+      return;
+    }
+
+    if (!response.ok) throw new Error();
+
+    const data = await response.json();
+
+    if (Number.isFinite(data.latitude) &&
+        Number.isFinite(data.longitude)) {
+      selectLocation(data.latitude, data.longitude);
+      map.setView([data.latitude, data.longitude], 9);
+    }
+  } catch {
+    message.textContent = 'Could not load saved location.';
+  }
+}
+
+loadHometown();
+</script>
+</body>
+</html>
